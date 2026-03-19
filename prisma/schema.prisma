@@ -1,0 +1,100 @@
+// This is your VUVU Wireless Data Engine
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// --- PRODUCT CORE ---
+model Product {
+  id              String   @id @default(cuid())
+  name            String   // e.g., "VUVU Aura"
+  category        Category // SOUND, VISION, CHARGING, ENERGY
+  slug            String   @unique
+  description     String
+  basePrice       Decimal  @db.Decimal(10, 2)
+  stockDirect     Int      @default(0) // For Online Direct Orders
+  
+  // Interactive Data (Stored as JSON for Three.js/LiveKit configs)
+  specs           Json     // Frequency ranges, latency, wattage
+  threeJsModelUrl String?  // Path to the .glb or .gltf file
+  liveKitRoomId   String?  // ID for the real-time demo room
+  
+  // Relationships
+  orderItems      OrderItem[]
+  resellerStock   ResellerStock[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+enum Category {
+  SOUND
+  VISION
+  CHARGING
+  ENERGY
+}
+
+// --- RESELLER ECOSYSTEM ---
+model Reseller {
+  id            String   @id @default(cuid())
+  businessName  String
+  email         String   @unique
+  website       String?
+  logoUrl       String?
+  
+  // Location Data for PostGIS / Map Integration
+  address       String
+  latitude      Float
+  longitude     Float
+  
+  // Relationships
+  inventory     ResellerStock[]
+  isVerified    Boolean  @default(false)
+  createdAt     DateTime @default(now())
+}
+
+model ResellerStock {
+  id          String   @id @default(cuid())
+  resellerId  String
+  productId   String
+  quantity    Int      @default(0)
+  lastUpdated DateTime @updatedAt
+
+  reseller    Reseller @relation(fields: [resellerId], references: [id])
+  product     Product  @relation(fields: [productId], references: [id])
+
+  @@unique([resellerId, productId])
+}
+
+// --- DIRECT ORDER SYSTEM ---
+model Order {
+  id              String      @id @default(cuid())
+  customerEmail   String
+  totalAmount     Decimal     @db.Decimal(10, 2)
+  status          OrderStatus @default(PENDING)
+  stripeSessionId String?     @unique // Integration with Stripe
+  
+  items           OrderItem[]
+  createdAt       DateTime    @default(now())
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  productId String
+  quantity  Int
+  price     Decimal @db.Decimal(10, 2)
+
+  order     Order   @relation(fields: [orderId], references: [id])
+  product   Product @relation(fields: [productId], references: [id])
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
